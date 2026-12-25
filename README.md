@@ -5,7 +5,7 @@
        npx supabase init
        npx supabase login
        npx supabase link --project-ref YOUR_REF
-       npx supabase db push
+       npx supabase db push --remote
 2. In Supabase Authentication, turn off new sign-ups and create your own user.
 3. In the SQL editor, make that user the admin:
        insert into public.admins (user_id) values ('YOUR_USER_ID');

@@ -7,7 +7,7 @@ interface Env {
 const reply = (status: number, error?: string) =>
   Response.json(error ? { ok: false, error } : { ok: true }, { status });
 
-export const onRequestPost = async ({ request, env }: { request: Request; env: Env }) => {
+const handle = async ({ request, env }: { request: Request; env: Env }) => {
   let data: Record<string, unknown>;
   try {
     data = (await request.json()) ?? {};
@@ -43,4 +43,13 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: E
     body: JSON.stringify({ name, email, message }),
   });
   return saved.ok ? reply(200) : reply(502, "Could not save message");
+};
+
+export const onRequestPost = async (context: { request: Request; env: Env }) => {
+  try {
+    return await handle(context);
+  } catch (error) {
+    console.error("contact failed", error);
+    return reply(502, "Service unavailable");
+  }
 };

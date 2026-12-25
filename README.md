@@ -11,7 +11,7 @@
        insert into public.admins (user_id) values ('YOUR_USER_ID');
 4. Create a Turnstile widget in Cloudflare.
 5. Copy .env.example to .dev.vars and fill it in. Set the same values as
-   secrets in your Cloudflare Pages project.
+   secrets on your Cloudflare Worker.
 
 ## API
 POST /api/contact with JSON: name, email, message, token (Turnstile).

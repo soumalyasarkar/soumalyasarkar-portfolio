@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin</title>
+<h1>Admin</h1>
+<p id="status" role="status"></p>
+
+<form id="login">
+  <p><label>Email <input name="email" type="email" required autocomplete="username"></label></p>
+  <p><label>Password <input name="password" type="password" required autocomplete="current-password"></label></p>
+  <button>Sign in</button>
+</form>
+
+<main id="panel" hidden>
+  <h2>New project</h2>
+  <form id="add">
+    <p><label>Title <input name="title" required maxlength="120"></label></p>
+    <p><label>Slug <input name="slug" required pattern="[a-z0-9]+(\-[a-z0-9]+)*" placeholder="my-project"></label></p>
+    <p><label>Category <select name="category">
+      <option>development</option><option>design</option><option>art</option>
+    </select></label></p>
+    <p><label>Summary <input name="summary" maxlength="300"></label></p>
+    <p><label>Description <textarea name="body"></textarea></label></p>
+    <p><label>Repository URL <input name="repo_url" type="url" pattern="https://.*"></label></p>
+    <p><label>Live URL <input name="live_url" type="url" pattern="https://.*"></label></p>
+    <p><label>Cover image <input name="cover" type="file" accept="image/jpeg,image/png,image/webp,image/avif"></label></p>
+    <button>Save as draft</button>
+  </form>
+  <h2>Projects</h2>
+  <ul id="list"></ul>
+</main>
+
+<script type="module">
+  import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./config.js";
+
+  const $ = (id) => document.getElementById(id);
+  let token;
+
+  async function api(path, options = {}) {
+    const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, ...options.headers };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(SUPABASE_URL + path, { ...options, headers });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(data?.message || data?.msg || `Error ${response.status}`);
+    return data;
+  }
+
+  const json = (method, body) => ({
+    method,
+    headers: { "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify(body),
+  });
+
+  async function run(task) {
+    $("status").textContent = "Working…";
+    try {
+      await task();
+      $("status").textContent = "Done.";
+    } catch (error) {
+      $("status").textContent = error.message;
+    }
+  }
+
+  const changed = (rows) => {
+    if (!rows?.length) throw new Error("Nothing changed. Is this user in the admins table?");
+  };
+
+  function button(label, task) {
+    const element = document.createElement("button");
+    element.textContent = label;
+    element.onclick = () => run(task);
+    return element;
+  }
+
+  async function load() {
+    const rows = await api("/rest/v1/projects?select=id,title,category,published,cover_path&order=sort_order,created_at.desc");
+    $("list").replaceChildren(...rows.map((project) => {
+      const item = document.createElement("li");
+      item.append(
+        `${project.title} (${project.category}, ${project.published ? "published" : "draft"}) `,
+        button(project.published ? "Unpublish" : "Publish", async () => {
+          changed(await api(`/rest/v1/projects?id=eq.${project.id}`, json("PATCH", { published: !project.published })));
+          await load();
+        }),
+        button("Delete", async () => {
+          if (!confirm(`Delete "${project.title}"?`)) return;
+          changed(await api(`/rest/v1/projects?id=eq.${project.id}`, json("DELETE")));
+          if (project.cover_path) await api(`/storage/v1/object/media/${project.cover_path}`, { method: "DELETE" });
+          await load();
+        }),
+      );
+      return item;
+    }));
+  }
+
+  $("login").onsubmit = (event) => {
+    event.preventDefault();
+    run(async () => {
+      const credentials = Object.fromEntries(new FormData(event.target));
+      const session = await api("/auth/v1/token?grant_type=password", json("POST", credentials));
+      token = session.access_token;
+      event.target.reset();
+      event.target.hidden = true;
+      $("panel").hidden = false;
+      await load();
+    });
+  };
+
+  $("add").onsubmit = (event) => {
+    event.preventDefault();
+    run(async () => {
+      const { cover, ...project } = Object.fromEntries(new FormData(event.target));
+      project.repo_url ||= null;
+      project.live_url ||= null;
+      if (cover.size) {
+        project.cover_path = `${crypto.randomUUID()}.${cover.type.split("/")[1]}`;
+        await api(`/storage/v1/object/media/${project.cover_path}`, {
+          method: "POST", headers: { "Content-Type": cover.type }, body: cover,
+        });
+      }
+      try {
+        await api("/rest/v1/projects", json("POST", project));
+      } catch (error) {
+        if (project.cover_path) await api(`/storage/v1/object/media/${project.cover_path}`, { method: "DELETE" });
+        throw error;
+      }
+      event.target.reset();
+      await load();
+    });
+  };
+</script>
+</html>

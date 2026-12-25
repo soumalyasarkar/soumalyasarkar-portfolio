@@ -3,6 +3,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Soumalya Sarkar</title>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <h1>Soumalya Sarkar</h1>
 <p>Portfolio in progress.</p>
+<form id="contact">
+  <p><label>Name <input name="name" required maxlength="100"></label></p>
+  <p><label>Email <input name="email" type="email" required maxlength="254"></label></p>
+  <p><label>Message <textarea name="message" required maxlength="5000"></textarea></label></p>
+  <div class="cf-turnstile" data-sitekey="0x4AAAAAAHBoCuQwYvYA1PQG"></div>
+  <p><button>Send</button></p>
+  <p id="status" role="status"></p>
+</form>
+<script>
+  const form = document.getElementById("contact");
+  const status = document.getElementById("status");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    data.token = data["cf-turnstile-response"];
+    status.textContent = "Sending…";
+    try {
+      const response = await fetch("/api/contact", { method: "POST", body: JSON.stringify(data) });
+      const result = await response.json();
+      status.textContent = result.ok ? "Message sent." : `${response.status}: ${result.error}`;
+      if (result.ok) form.reset();
+    } catch {
+      status.textContent = "Request failed.";
+    }
+    window.turnstile?.reset();
+  });
+</script>
 </html>

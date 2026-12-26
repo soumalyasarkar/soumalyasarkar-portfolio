@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Soumalya Sarkar · lab 4</title>
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Figtree:wght@500&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; box-sizing:border-box; }
+  body { font-family:Figtree,system-ui,sans-serif; background:#fff4d6; }
+  #stage { height:700vh; }
+  #view { position:sticky; top:0; height:100vh; height:100svh; overflow:hidden; }
+  .layer { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden; }
+  .layer h2 { font:400 clamp(4rem,19vw,19rem)/.85 "Abril Fatface",serif; text-align:center; position:relative; z-index:1; }
+  .layer p { position:absolute; left:6vw; bottom:7vh; font-size:1.25rem; max-width:28ch; z-index:2; }
+  .art { position:absolute; width:min(46vw,520px); aspect-ratio:4/5; background:center/cover; z-index:0;
+         clip-path:polygon(0 0,70% 0,100% 20%,85% 100%,15% 100%,0 60%); }
+  .front { position:absolute; inset:0; display:grid; place-items:center; z-index:2; pointer-events:none; }
+  .front h2 { color:transparent; -webkit-text-stroke:2px currentcolor; -webkit-text-stroke-color:var(--ink); }
+  .chip { position:absolute; width:9vw; min-width:56px; aspect-ratio:1; z-index:3;
+          clip-path:polygon(0 0,70% 0,100% 25%,85% 100%,15% 100%,0 60%); }
+</style>
+<main id="stage"><div id="view"></div></main>
+<script>
+  // Put your own files in public/work/ and set image: "work/name.jpg"
+  const scenes = [
+    { title:"Soumalya<br>Sarkar", text:"Designer, developer, artist.", bg:"#fff4d6", ink:"#2442ff", art:"#ff4b2b", image:"" },
+    { title:"Design", text:"Placeholder for your design work.", bg:"#2442ff", ink:"#fff4d6", art:"#ffc400", image:"" },
+    { title:"Code", text:"Placeholder for your projects.", bg:"#ff4b2b", ink:"#111111", art:"#00b37a", image:"" },
+    { title:"Art", text:"Placeholder for your artwork.", bg:"#8b3dff", ink:"#ffc400", art:"#ff6fb5", image:"" },
+    { title:"Say<br>hello", text:"The contact form goes here.", bg:"#00b37a", ink:"#fff4d6", art:"#2442ff", image:"" },
+  ];
+  const view = document.getElementById("view");
+  const stage = document.getElementById("stage");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const layers = scenes.map((scene, i) => {
+    const layer = document.createElement("section");
+    layer.className = "layer";
+    layer.style.cssText = `background:${scene.bg};color:${scene.ink};--ink:${scene.ink}`;
+    const fill = scene.image ? `url("${scene.image}")` : `linear-gradient(150deg, ${scene.art}, ${scene.bg} 130%)`;
+    layer.innerHTML = `<div class="art"></div><h2>${scene.title}</h2>
+      <div class="front" aria-hidden="true"><h2>${scene.title}</h2></div><p>${scene.text}</p>`;
+    layer.querySelector(".art").style.backgroundImage = fill;
+    const chips = [[12,18],[82,14],[88,72],[8,66]].map(([x, y], n) => {
+      const chip = document.createElement("div");
+      chip.className = "chip";
+      chip.style.cssText = `left:${x}%;top:${y}%;background:${n % 2 ? scene.art : scene.ink};scale:${1 - n * .15}`;
+      layer.append(chip);
+      return chip;
+    });
+    view.append(layer);
+    return { layer, chips, art: layer.querySelector(".art"), words: layer.querySelectorAll("h2") };
+  });
+
+  // The signature shape: first as a small thumbnail, then stretched to the screen corners
+  const small = [[42,38],[54,38],[60,44],[57,63],[43,63],[40,52]];
+  const full  = [[0,0],[70,0],[100,0],[100,100],[0,100],[0,60]];
+  const clamp = (v) => Math.min(Math.max(v, 0), 1);
+  const ease = (v) => v < .5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2;
+  let progress = 0;
+
+  function frame() {
+    const target = clamp(-stage.getBoundingClientRect().top / (stage.offsetHeight - innerHeight));
+    progress = still ? target : progress + (target - progress) * .08;
+    const at = progress * (scenes.length - 1);
+
+    layers.forEach(({ layer, chips, art, words }, i) => {
+      const local = at - i;
+      const enter = i === 0 ? 1 : clamp(local + 1);
+      const grow = ease(clamp((enter - .2) / .8));
+      const appear = ease(clamp(enter / .2));
+      layer.style.visibility = enter > 0 ? "visible" : "hidden";
+      layer.style.clipPath = i === 0 ? "none" : still ? (enter > .5 ? "none" : "inset(100%)") :
+        `polygon(${small.map(([x, y], n) => {
+          const sx = (50 + (x - 50) * appear) * (1 - grow) + full[n][0] * grow;
+          const sy = (50 + (y - 50) * appear) * (1 - grow) + full[n][1] * grow;
+          return `${sx}% ${sy}%`;
+        }).join(",")})`;
+      if (still) return;
+      words.forEach((word) => word.style.transform = `translateX(${local * -9}vw)`);
+      art.style.transform = `translateY(${local * -22}vh) rotate(${local * 12}deg) scale(${1 + clamp(local) * .35})`;
+      chips.forEach((chip, n) => chip.style.transform =
+        `translateY(${local * -(30 + n * 25)}vh) rotate(${local * (90 + n * 40)}deg)`);
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</html>

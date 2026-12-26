@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Soumalya Sarkar · lab 3</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; box-sizing:border-box; }
+  body { background:#ffc400; color:#111; font-family:"Bricolage Grotesque",system-ui,sans-serif; transition:background .7s; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
+  section { height:100vh; padding:8vh 6vw; display:flex; flex-direction:column; justify-content:flex-end; }
+  h2 { font-size:clamp(3.5rem,13vw,13rem); line-height:.85; letter-spacing:-.05em; }
+  p { margin-top:1.5rem; font-size:1.25rem; max-width:30ch; }
+</style>
+<canvas aria-hidden="true"></canvas>
+<main>
+  <section data-bg="#ffc400"><h2>Soumalya<br>Sarkar</h2><p>Designer, developer, artist.</p></section>
+  <section data-bg="#ff4b2b"><h2>Design</h2><p>Placeholder for your design work.</p></section>
+  <section data-bg="#8b3dff"><h2>Code</h2><p>Placeholder for your projects.</p></section>
+  <section data-bg="#00b37a"><h2>Art</h2><p>Placeholder for your artwork.</p></section>
+</main>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.mjs"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import Lenis from "lenis";
+
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const lenis = still ? null : new Lenis({ lerp: .08 });
+
+const canvas = document.querySelector("canvas");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const camera = new THREE.PerspectiveCamera(35, 1, .1, 100);
+camera.position.z = 14;
+const light = new THREE.DirectionalLight("#ffffff", 1.6);
+light.position.set(4, 6, 8);
+scene.add(light);
+
+const geometry = new RoundedBoxGeometry(1.7, 2.2, .18, 5, .09);
+const colors = ["#2442ff", "#ff4b2b", "#ffffff", "#8b3dff", "#111111", "#00b37a"];
+const helix = new THREE.Group();
+scene.add(helix);
+
+const tiles = Array.from({ length: 30 }, (_, i) => {
+  const tile = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
+    color: colors[i % colors.length], metalness: .35, roughness: .18, clearcoat: 1 }));
+  const angle = i * .62;
+  tile.position.set(Math.sin(angle) * 4.2, 6 - i * .72, Math.cos(angle) * 4.2);
+  tile.rotation.y = angle;
+  helix.add(tile);
+  return tile;
+});
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+const sections = [...document.querySelectorAll("section")];
+const observer = new IntersectionObserver((entries) => {
+  for (const entry of entries)
+    if (entry.isIntersecting) document.body.style.background = entry.target.dataset.bg;
+}, { threshold: .5 });
+sections.forEach((section) => observer.observe(section));
+
+function frame(time) {
+  lenis?.raf(time);
+  const progress = scrollY / Math.max(document.documentElement.scrollHeight - innerHeight, 1);
+  const narrow = innerWidth < 700;
+  helix.position.set(narrow ? 0 : 3.2, progress * 13, 0);
+  helix.scale.setScalar(narrow ? .55 : 1);
+  helix.rotation.set(0, progress * Math.PI * 4 + (still ? 0 : time * .00012), -.18);
+  tiles.forEach((tile, i) => {
+    tile.rotation.x = still ? 0 : Math.sin(time * .001 + i * .5) * .12;
+  });
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>

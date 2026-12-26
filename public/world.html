@@ -111,7 +111,7 @@ addEventListener("resize", resize);
 resize();
 
 let born0;
-let shape = 0, lastTime = 0;
+let shape = 0, lastTime = 0, intro = 0;
 function frame(time) {
   lenis?.raf(time);
   const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 4.6 + 1.1; // chapter position
@@ -123,12 +123,13 @@ function frame(time) {
   const dt = Math.min(time - (lastTime || time), 50); lastTime = time;
   shape = clamp(shape + (p < 1.7 ? -dt : dt) / 900);
   const m = ease(shape);
+  intro += Math.min(dt, 33);
   const away = span(p, 4.5, 5);
   const spin = t * 1.6 + p * 1.4;
   tiles.forEach((tile, i) => {
     // hero: a tilted orbit, far side higher than near side
     const a = i / COUNT * Math.PI * 2 + spin;
-    const ring = new THREE.Vector3(Math.sin(a) * (narrow ? 3.4 : 7.2), -2.12 - Math.cos(a) * .22, Math.cos(a) * 3.6 - 1.5);
+    const ring = new THREE.Vector3(Math.sin(a) * (narrow ? 3.4 : 7.2), -2.75 - Math.cos(a) * .2, Math.cos(a) * 3.6 - 1.5);
     // chapters: the same orbit stretched into a spiral
     const h = i * .8 + spin;
     const tower = new THREE.Vector3((narrow ? 0 : 3.7) + Math.sin(h) * 2.7,
@@ -142,9 +143,9 @@ function frame(time) {
     tile.scale.setScalar(narrow ? .5 : .7);
     tile.visible = away < 1;
     // opening: one stack deals out into the orbit
-    const d = still ? 1 : ease(clamp((time - born - 300 - i * 45) / 1100));
+    const d = still ? 1 : ease(clamp((intro - 700 - i * 70) / 1500));
     if (d < 1) {
-      tile.position.lerpVectors(new THREE.Vector3(0, -2, 1 + i * .2), tile.position.clone(), d);
+      tile.position.lerpVectors(new THREE.Vector3(0, -2.2, i * .14), tile.position.clone(), d);
       tile.rotation.y *= d;
     }
   });

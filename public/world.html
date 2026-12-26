@@ -97,9 +97,11 @@ const tiles = Array.from({ length: COUNT }, (_, i) => {
 });
 
 const wrap = (y) => ((y % 13.5) + 13.5) % 13.5 - 6.75;
-// Flat cobalt card that grows out of one real tile to fill the screen
-const taker = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.2),
-  new THREE.MeshBasicMaterial({ color: "#2442ff", transparent: true, toneMapped: false }));
+// The ending card: a real poster on the front, flat cobalt on the back
+const taker = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false }));
+const poster = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: art(0, "#fff4d6", "#ff4b2b"), toneMapped: false }));
+poster.position.z = .09;
+taker.add(poster);
 scene.add(taker);
 const texts = [...document.querySelectorAll(".text")];
 const colors = ["#ffc400", "#2442ff", "#ff4b2b", "#8b3dff", "#2442ff"];
@@ -124,8 +126,8 @@ function frame(time) {
     const h = i * .65 + t * 2 + p * 2.4;
     const tower = new THREE.Vector3((narrow ? 0 : 3.6) + Math.sin(h) * 2.9, wrap(i * .75 + (Math.max(p, 2.3) - 3.5) * 2.2) - (narrow ? 2 : 0), Math.cos(h) * 2.9 - 1);
     tile.position.lerpVectors(ring, tower, m);
-    const away = i ? span(p, 4.7, 5.25) : 0;
-    if (!i) tile.visible = p < 4.95;
+    const away = span(p, 4.5, 5);
+    tile.visible = away < 1;
     tile.position.x += tile.position.x * away * 2;
     tile.position.y += tile.position.y * away * 2;
     const ringTurn = Math.atan2(Math.cos(a), Math.sin(a)) * .55;
@@ -140,23 +142,21 @@ function frame(time) {
   });
 
   // words and colour switch by chapter; CSS handles the short transition
-  const chapter = p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.8 ? 3 : p < 5.45 ? -1 : 4;
+  const chapter = p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.85 ? 3 : p < 5.47 ? -1 : 4;
   if (chapter !== shown) {
     shown = chapter;
     document.body.style.background = colors[chapter < 0 ? 3 : chapter];
     texts.forEach((el, i) => el.classList.toggle("on", i === chapter));
   }
-  const k = span(p, 4.75, 5.5);
-  taker.visible = k > 0;
-  if (taker.visible) {
-    const from = tiles[0], grow = k * k;
-    const viewH = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
-    const cover = Math.max(viewH * camera.aspect / 1.7, viewH / 2.2) * 1.2;
-    taker.position.lerpVectors(from.position, new THREE.Vector3(0, 0, camera.position.z - 6), k);
-    taker.rotation.set(0, from.rotation.y * (1 - k), from.rotation.z * (1 - k));
-    taker.scale.setScalar(THREE.MathUtils.lerp(from.scale.x, cover, grow));
-    taker.material.opacity = clamp(k * 4);
-  }
+  // fly to the centre as a card, then flip and grow until it is the page
+  const arrive = span(p, 4.55, 5.05), grow = span(p, 5.05, 5.5);
+  taker.visible = arrive > 0;
+  const viewH = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
+  const cover = Math.max(viewH * camera.aspect / 1.7, viewH / 2.2) * 1.15;
+  const size = Math.min(1.3, viewH * camera.aspect / 2.4);
+  taker.position.set((1 - arrive) * 9, (1 - arrive) * -1.5, camera.position.z - 6);
+  taker.rotation.set(0, grow * Math.PI, (1 - arrive) * .5);
+  taker.scale.setScalar(THREE.MathUtils.lerp(size, cover, grow * grow));
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

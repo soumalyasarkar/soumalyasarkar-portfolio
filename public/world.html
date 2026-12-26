@@ -7,11 +7,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
 <style>
   * { margin:0; box-sizing:border-box; }
-  body { background:#ffc400; color:#111; font-family:"Bricolage Grotesque",system-ui,sans-serif; }
-  #scroll { height:720vh; }
+  body { transition:background-color .5s; background:#ffc400; color:#111; font-family:"Bricolage Grotesque",system-ui,sans-serif; }
+  #scroll { height:600vh; }
   canvas, .text { position:fixed; inset:0; }
   canvas { width:100%; height:100%; z-index:2; pointer-events:none; }
-  .text { display:flex; flex-direction:column; justify-content:center; padding:0 6vw; z-index:1; opacity:0; visibility:hidden; }
+  .text { display:flex; flex-direction:column; justify-content:center; padding:0 6vw; z-index:1; opacity:0; visibility:hidden; transform:translateY(32px); transition:opacity .35s, transform .35s, visibility .35s; }
+  .text.light { z-index:3; }
+  .text.on { opacity:1; visibility:visible; transform:none; }
   .text h2 { font-size:clamp(3.5rem,12vw,11rem); line-height:.86; letter-spacing:-.05em; font-weight:800; }
   .text p { margin-top:1.5rem; font-size:1.3rem; max-width:26ch; }
   .light { color:#fff; }
@@ -80,7 +82,7 @@ function art(kind, bg, fg) {
 const palette = [["#2442ff", "#fff4d6"], ["#ff4b2b", "#111111"], ["#fff4d6", "#2442ff"], ["#8b3dff", "#ffc400"], ["#111111", "#00e08f"], ["#00b37a", "#ffffff"]];
 const body = new RoundedBoxGeometry(1.7, 2.2, .16, 4, .07);
 const face = new THREE.PlaneGeometry(1.56, 2.04);
-const COUNT = 24;
+const COUNT = 18;
 const tiles = Array.from({ length: COUNT }, (_, i) => {
   const [bg, fg] = palette[i % 6];
   const tile = new THREE.Mesh(body, new THREE.MeshPhysicalMaterial({ color: bg, metalness: .4, roughness: .2, clearcoat: 1 }));
@@ -93,13 +95,11 @@ const tiles = Array.from({ length: COUNT }, (_, i) => {
   scene.add(tile);
   return tile;
 });
-// The tile that takes over the screen
-const taker = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.2), new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false }));
-scene.add(taker);
 
-const wrap = (y) => ((y % 13.2) + 13.2) % 13.2 - 6.6;
+const wrap = (y) => ((y % 13.5) + 13.5) % 13.5 - 6.75;
 const texts = [...document.querySelectorAll(".text")];
-const colors = ["#ffc400", "#2442ff", "#ff4b2b", "#8b3dff", "#8b3dff"].map((c) => new THREE.Color(c));
+const colors = ["#ffc400", "#2442ff", "#ff4b2b", "#8b3dff", "#2442ff"];
+let shown = -1;
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener("resize", resize);
 resize();
@@ -107,53 +107,40 @@ resize();
 let born0;
 function frame(time) {
   lenis?.raf(time);
-  const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 5.9 + 1.1; // chapter position
+  const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 4.6 + 1.1; // chapter position
   const t = still ? 0 : time * .0001;
   const narrow = innerWidth < 700;
 
   // 2. ring around the name, then 3. spiral tower beside the chapters
-  const m = span(p, 1.6, 2.3);
+  const m = span(p, 1.45, 2.3);
   const born = born0 ??= time;
   tiles.forEach((tile, i) => {
     const a = i / COUNT * Math.PI * 2 + t * 2 + p * .9;
     const ring = new THREE.Vector3(Math.cos(a) * (narrow ? 3.4 : 7), Math.cos(a) * 1.3 + Math.sin(a * 2) * .5 - 2, Math.sin(a) * 3 - 1);
     const h = i * .65 + t * 2 + p * 2.4;
-    const tower = new THREE.Vector3((narrow ? 0 : 3.6) + Math.sin(h) * 2.9, wrap(i * .55 + (Math.max(p, 2.3) - 3.5) * 2.2) - (narrow ? 2 : 0), Math.cos(h) * 2.9 - 1);
+    const tower = new THREE.Vector3((narrow ? 0 : 3.6) + Math.sin(h) * 2.9, wrap(i * .75 + (Math.max(p, 2.3) - 3.5) * 2.2) - (narrow ? 2 : 0), Math.cos(h) * 2.9 - 1);
     tile.position.lerpVectors(ring, tower, m);
-    const away = span(p, 5.1, 5.9);
+    const away = span(p, 4.7, 5.25);
     tile.position.x += tile.position.x * away * 2;
     tile.position.y += tile.position.y * away * 2;
     const ringTurn = Math.atan2(Math.cos(a), Math.sin(a)) * .55;
     const towerTurn = Math.atan2(Math.sin(h), Math.cos(h));
-    tile.rotation.set(Math.sin(t * 8 + i) * .08, THREE.MathUtils.lerp(ringTurn, towerTurn, m), THREE.MathUtils.lerp(Math.sin(a) * .25, -.15, m));
-    tile.scale.setScalar(narrow ? .55 : .95);
+    tile.rotation.set(0, THREE.MathUtils.lerp(ringTurn, towerTurn, m), THREE.MathUtils.lerp(Math.sin(a) * .25, -.15, m));
+    tile.scale.setScalar(narrow ? .55 : .85);
     // opening: one stack of tiles deals out into the ribbon
     const d = still ? 1 : ease(clamp((time - born - 300 - i * 45) / 1100));
-    tile.position.lerpVectors(new THREE.Vector3(0, -2, 2 + i * .03), tile.position.clone(), d);
+    tile.position.lerpVectors(new THREE.Vector3(0, -2, 1 + i * .2), tile.position.clone(), d);
     tile.rotation.y = tile.rotation.y * d + (1 - d) * -.35;
     tile.rotation.z = tile.rotation.z * d + (1 - d) * .12;
   });
 
-  // 4. one tile fills the screen
-  const k = span(p, 4.9, 6);
-  const viewH = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
-  const cover = Math.max(viewH * camera.aspect / 1.7, viewH / 2.2) * 1.15;
-  taker.visible = k > 0;
-  taker.position.set((1 - k) * (narrow ? 0 : 3.6), 0, k * 8);
-  taker.rotation.set(0, (1 - k) * Math.PI * .5, (1 - k) * .4);
-  taker.scale.setScalar(.01 + k * k * cover);
-
-  // background and words
-  const c = Math.min(span(p, 1.75, 2.1) + span(p, 2.85, 3.1) + span(p, 3.85, 4.1), 2.999), n = Math.floor(c);
-  document.body.style.background = "#" + colors[n].clone().lerp(colors[n + 1], c - n).getHexString();
-  const windows = [[.5, 1.9], [2.1, 2.95], [3.05, 3.95], [4.05, 4.9], [6, 8]];
-  texts.forEach((el, i) => {
-    const [from, to] = windows[i];
-    const show = span(p, from, from + .2) * (1 - span(p, to - .2, to));
-    el.style.opacity = show;
-    el.style.visibility = show > .01 ? "visible" : "hidden";
-    el.style.transform = `translateY(${(1 - show) * 40}px)`;
-  });
+  // words and colour switch by chapter; CSS handles the short transition
+  const chapter = p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.95 ? 3 : 4;
+  if (chapter !== shown) {
+    shown = chapter;
+    document.body.style.background = colors[chapter];
+    texts.forEach((el, i) => el.classList.toggle("on", i === chapter));
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

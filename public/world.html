@@ -111,10 +111,7 @@ addEventListener("resize", resize);
 resize();
 
 let born0;
-const mouse = new THREE.Vector2(9, 9), aim = new THREE.Vector2();
-const ray = new THREE.Raycaster();
-let speed = 0, lastY = scrollY;
-addEventListener("pointermove", (e) => mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2));
+let shape = 0, lastTime = 0;
 function frame(time) {
   lenis?.raf(time);
   const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 4.6 + 1.1; // chapter position
@@ -123,21 +120,15 @@ function frame(time) {
 
   // One direction everywhere: anticlockwise seen from above. Scrolling adds to it.
   const born = born0 ??= time;
-  const m = span(p, 1.45, 2.3);
+  const dt = Math.min(time - (lastTime || time), 50); lastTime = time;
+  shape = clamp(shape + (p < 1.7 ? -dt : dt) / 900);
+  const m = ease(shape);
   const away = span(p, 4.5, 5);
-  speed += (((scrollY - lastY) / innerHeight) - speed) * .08;
-  lastY = scrollY;
-  if (mouse.x < 2) aim.lerp(mouse, .05);
-  camera.position.x = still ? 0 : aim.x * .7;
-  camera.position.y = still ? 0 : aim.y * .45;
-  camera.lookAt(0, 0, 0);
-  ray.setFromCamera(mouse, camera);
-  const hovered = ray.intersectObjects(tiles.filter((o) => o.visible))[0]?.object;
   const spin = t * 1.6 + p * 1.4;
   tiles.forEach((tile, i) => {
     // hero: a tilted orbit, far side higher than near side
     const a = i / COUNT * Math.PI * 2 + spin;
-    const ring = new THREE.Vector3(Math.sin(a) * (narrow ? 3.4 : 7.2), -2 - Math.cos(a) * .85 + Math.sin(a) * .35, Math.cos(a) * 3.6 - 1.5);
+    const ring = new THREE.Vector3(Math.sin(a) * (narrow ? 3.4 : 7.2), -2.12 - Math.cos(a) * .22, Math.cos(a) * 3.6 - 1.5);
     // chapters: the same orbit stretched into a spiral
     const h = i * .8 + spin;
     const tower = new THREE.Vector3((narrow ? 0 : 3.7) + Math.sin(h) * 2.7,
@@ -147,11 +138,8 @@ function frame(time) {
     tile.position.y *= 1 + away * 2;
     // turn with the path, but never far enough to show a thin edge
     const turn = THREE.MathUtils.lerp(Math.sin(a) * .65, Math.sin(h) * .65, m);
-    tile.userData.lift = THREE.MathUtils.lerp(tile.userData.lift ?? 0, tile === hovered ? 1 : 0, .12);
-    const lift = tile.userData.lift;
-    tile.position.z += lift * .9;
-    tile.rotation.set(-lift * aim.y * .3, turn * (1 - lift) - (still ? 0 : speed * 3), THREE.MathUtils.lerp(Math.sin(a) * .12, -.1, m));
-    tile.scale.setScalar((narrow ? .55 : .8) * (1 + lift * .12));
+    tile.rotation.set(0, turn, THREE.MathUtils.lerp(Math.sin(a) * .08, -.08, m));
+    tile.scale.setScalar(narrow ? .5 : .7);
     tile.visible = away < 1;
     // opening: one stack deals out into the orbit
     const d = still ? 1 : ease(clamp((time - born - 300 - i * 45) / 1100));

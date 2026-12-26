@@ -8,8 +8,8 @@
 <style>
   * { margin:0; box-sizing:border-box; }
   body { background:#ffc400; color:#111; font-family:"Bricolage Grotesque",system-ui,sans-serif; }
-  #scroll { height:850vh; }
-  canvas, .text, #sheet, .shard, .page { position:fixed; inset:0; }
+  #scroll { height:720vh; }
+  canvas, .text { position:fixed; inset:0; }
   canvas { width:100%; height:100%; z-index:2; pointer-events:none; }
   .text { display:flex; flex-direction:column; justify-content:center; padding:0 6vw; z-index:1; opacity:0; visibility:hidden; }
   .text h2 { font-size:clamp(3.5rem,12vw,11rem); line-height:.86; letter-spacing:-.05em; font-weight:800; }
@@ -18,11 +18,11 @@
   .text:not(.light) { justify-content:flex-start; padding-top:9vh; }
   #end { z-index:3; }
   #end a { color:#111; background:#ffc400; padding:1rem 1.6rem; border-radius:99px; align-self:flex-start; margin-top:2rem; text-decoration:none; font-weight:800; }
-  #sheet { z-index:4; perspective:1200px; pointer-events:none; }
-  .page { background:#fff; padding:7vh 7vw; display:flex; flex-direction:column; justify-content:space-between; }
-  .page h1 { font-size:clamp(1.8rem,4vw,3rem); font-weight:500; }
-  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; }
-  .cards div { background:#f4f4f4; border-radius:10px; aspect-ratio:16/10; padding:1rem; }
+  .text:not(.light) h2, .text:not(.light) p { animation:rise 1s cubic-bezier(.2,.8,.2,1) both; }
+  .text:not(.light) p { animation-delay:.25s; }
+  @keyframes rise { from { opacity:0; transform:translateY(60px); } }
+  @media (max-width:700px) { .text { justify-content:flex-start; padding-top:9vh; z-index:3; text-shadow:0 1px 14px rgba(0,0,0,.35); } .text:not(.light) { text-shadow:none; } }
+  @media (prefers-reduced-motion:reduce) { .text h2, .text p { animation:none !important; } }
 </style>
 <div id="scroll"></div>
 <div class="text"><h2>Soumalya<br>Sarkar</h2><p>Designer, developer, artist.</p></div>
@@ -31,12 +31,6 @@
 <div class="text light"><h2>I draw<br>this.</h2><p>Placeholder for your artwork.</p></div>
 <canvas aria-hidden="true"></canvas>
 <div class="text light" id="end"><h2>Say<br>hello.</h2><a href="/#contact">Send a message</a></div>
-<div id="sheet" aria-hidden="true"></div>
-<template id="page"><div class="page">
-  <h1>Soumalya Sarkar</h1>
-  <p>A perfectly normal portfolio. Scroll.</p>
-  <div class="cards"><div>Design</div><div>Code</div><div>Art</div></div>
-</div></template>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -55,34 +49,6 @@ const lenis = still ? null : new Lenis({ lerp: .09 });
 const clamp = (v) => Math.min(Math.max(v, 0), 1);
 const ease = (v) => v * v * (3 - 2 * v);
 const span = (v, a, b) => ease(clamp((v - a) / (b - a)));
-
-// Shards of the "normal" page
-const sheet = document.getElementById("sheet");
-const template = document.getElementById("page");
-let seed = 7;
-const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const COLS = 5, ROWS = 4;
-const grid = Array.from({ length: ROWS + 1 }, (_, y) => Array.from({ length: COLS + 1 }, (_, x) => [
-  x * 100 / COLS + (x % COLS ? (random() - .5) * 12 : 0),
-  y * 100 / ROWS + (y % ROWS ? (random() - .5) * 14 : 0)]));
-const shards = [];
-for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-  const [a, b, c, d] = [grid[y][x], grid[y][x + 1], grid[y + 1][x + 1], grid[y + 1][x]];
-  for (const tri of [[a, b, c], [a, c, d]]) {
-    const el = document.createElement("div");
-    el.className = "shard";
-    el.append(template.content.cloneNode(true));
-    const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-    el.style.clipPath = `polygon(${tri.map((p) => `${p[0]}% ${p[1]}%`)})`;
-    el.style.transformOrigin = `${cx}% ${cy}%`;
-    sheet.append(el);
-    shards.push({ el, dx: cx - 50, dy: cy - 50, spin: random() - .5, delay: random() * .25 });
-  }
-}
-
-// An uncut copy on top hides the seams until scrolling starts
-const whole = template.content.firstElementChild.cloneNode(true);
-sheet.append(whole);
 
 const canvas = document.querySelector("canvas");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -131,37 +97,28 @@ const tiles = Array.from({ length: COUNT }, (_, i) => {
 const taker = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.2), new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false }));
 scene.add(taker);
 
+const wrap = (y) => ((y % 13.2) + 13.2) % 13.2 - 6.6;
 const texts = [...document.querySelectorAll(".text")];
 const colors = ["#ffc400", "#2442ff", "#ff4b2b", "#8b3dff", "#8b3dff"].map((c) => new THREE.Color(c));
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener("resize", resize);
 resize();
 
+let born0;
 function frame(time) {
   lenis?.raf(time);
-  const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 7; // chapter position
+  const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 5.9 + 1.1; // chapter position
   const t = still ? 0 : time * .0001;
   const narrow = innerWidth < 700;
 
-  // 1. tilt, then shatter
-  const tilt = still ? 0 : span(p, 0, .35);
-  sheet.style.transform = `rotateX(${tilt * 18}deg) rotateZ(${tilt * -5}deg) scale(${1 - tilt * .18})`;
-  sheet.style.visibility = p < 1.35 ? "visible" : "hidden";
-  for (const s of shards) {
-    const k = clamp((p - .35 - s.delay) / .7) ** 2;
-    if (!still) s.el.style.transform = `translate3d(${s.dx * k * 2.6}vw,${s.dy * k * 2.6}vh,${k * 700}px) rotateX(${s.spin * k * 260}deg) rotateY(${s.spin * k * 200}deg)`;
-    s.el.style.opacity = still ? (p > .5 ? 0 : 1) : 1 - clamp((k - .65) / .35);
-  }
-
-  whole.style.visibility = p < .34 ? "visible" : "hidden";
-
   // 2. ring around the name, then 3. spiral tower beside the chapters
   const m = span(p, 1.6, 2.3);
+  const born = born0 ??= time;
   tiles.forEach((tile, i) => {
     const a = i / COUNT * Math.PI * 2 + t * 2 + p * .9;
     const ring = new THREE.Vector3(Math.cos(a) * (narrow ? 3.4 : 7), Math.cos(a) * 1.3 + Math.sin(a * 2) * .5 - 2, Math.sin(a) * 3 - 1);
     const h = i * .65 + t * 2 + p * 2.4;
-    const tower = new THREE.Vector3((narrow ? 0 : 3.6) + Math.sin(h) * 2.9, (i - COUNT / 2) * .55 + (p - 3.5) * 2.2, Math.cos(h) * 2.9 - 1);
+    const tower = new THREE.Vector3((narrow ? 0 : 3.6) + Math.sin(h) * 2.9, wrap(i * .55 + (Math.max(p, 2.3) - 3.5) * 2.2) - (narrow ? 2 : 0), Math.cos(h) * 2.9 - 1);
     tile.position.lerpVectors(ring, tower, m);
     const away = span(p, 5.1, 5.9);
     tile.position.x += tile.position.x * away * 2;
@@ -170,6 +127,11 @@ function frame(time) {
     const towerTurn = Math.atan2(Math.sin(h), Math.cos(h));
     tile.rotation.set(Math.sin(t * 8 + i) * .08, THREE.MathUtils.lerp(ringTurn, towerTurn, m), THREE.MathUtils.lerp(Math.sin(a) * .25, -.15, m));
     tile.scale.setScalar(narrow ? .55 : .95);
+    // opening: one stack of tiles deals out into the ribbon
+    const d = still ? 1 : ease(clamp((time - born - 300 - i * 45) / 1100));
+    tile.position.lerpVectors(new THREE.Vector3(0, -2, 2 + i * .03), tile.position.clone(), d);
+    tile.rotation.y = tile.rotation.y * d + (1 - d) * -.35;
+    tile.rotation.z = tile.rotation.z * d + (1 - d) * .12;
   });
 
   // 4. one tile fills the screen

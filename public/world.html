@@ -111,34 +111,41 @@ addEventListener("resize", resize);
 resize();
 
 let born0;
+let whenBorn;
 function frame(time) {
   lenis?.raf(time);
   const p = scrollY / (document.documentElement.scrollHeight - innerHeight) * 4.6 + 1.1; // chapter position
   const t = still ? 0 : time * .0001;
   const narrow = innerWidth < 700;
 
-  // 2. ring around the name, then 3. spiral tower beside the chapters
-  const m = span(p, 1.45, 2.3);
-  const born = born0 ??= time;
+  // Cards always face the camera and sit in fixed lanes, so they never pile up
+  whenBorn ??= time;
+  const m = span(p, 1.75, 2.2);
+  const away = span(p, 4.5, 5);
+  const loop = (v, size) => ((v % size) + size) % size - size / 2;
   tiles.forEach((tile, i) => {
-    const a = i / COUNT * Math.PI * 2 + t * 2 + p * .9;
-    const ring = new THREE.Vector3(Math.cos(a) * (narrow ? 3.4 : 7), Math.cos(a) * 1.3 + Math.sin(a * 2) * .5 - 2, Math.sin(a) * 3 - 1);
-    const h = i * .65 + t * 2 + p * 2.4;
-    const tower = new THREE.Vector3((narrow ? 0 : 3.6) + Math.sin(h) * 2.9, wrap(i * .75 + (Math.max(p, 2.3) - 3.5) * 2.2) - (narrow ? 2 : 0), Math.cos(h) * 2.9 - 1);
-    tile.position.lerpVectors(ring, tower, m);
-    const away = span(p, 4.5, 5);
+    // hero: one wavy row drifting sideways
+    const rx = loop(i * 1.75 + t * 8 + p * 4, COUNT * 1.75);
+    const ry = -2.25 + Math.sin(rx * .4) * .35;
+    // chapters: three columns moving in alternate directions
+    const col = i % 3, row = Math.floor(i / 3), dir = col === 1 ? -1 : 1;
+    const gx = (narrow ? (col - 1) * 1.3 : 1.7 + col * 1.9);
+    const gy = loop(row * 2.25 + dir * (p * 2.4 + t * 4) + col * .8, 13.5);
+    const lift = Math.sin(m * Math.PI) * (col * .9 + (row % 2) * .45);
+    tile.position.set(
+      THREE.MathUtils.lerp(rx, gx, m) * (1 + away * 2),
+      THREE.MathUtils.lerp(ry, gy, m) * (1 + away * 2),
+      lift);
+    tile.rotation.set(0, THREE.MathUtils.lerp(-rx * .025, -.22, m), THREE.MathUtils.lerp(Math.cos(rx * .4) * .12, 0, m));
+    tile.scale.setScalar(narrow ? .65 : .85);
     tile.visible = away < 1;
-    tile.position.x += tile.position.x * away * 2;
-    tile.position.y += tile.position.y * away * 2;
-    const ringTurn = Math.atan2(Math.cos(a), Math.sin(a)) * .55;
-    const towerTurn = Math.atan2(Math.sin(h), Math.cos(h));
-    tile.rotation.set(0, THREE.MathUtils.lerp(ringTurn, towerTurn, m), THREE.MathUtils.lerp(Math.sin(a) * .25, -.15, m));
-    tile.scale.setScalar(narrow ? .55 : .85);
-    // opening: one stack of tiles deals out into the ribbon
-    const d = still ? 1 : ease(clamp((time - born - 300 - i * 45) / 1100));
-    tile.position.lerpVectors(new THREE.Vector3(0, -2, 1 + i * .2), tile.position.clone(), d);
-    tile.rotation.y = tile.rotation.y * d + (1 - d) * -.35;
-    tile.rotation.z = tile.rotation.z * d + (1 - d) * .12;
+    // opening: one stack deals out into the row
+    const d = still ? 1 : ease(clamp((time - whenBorn - 300 - i * 45) / 1100));
+    if (d < 1) {
+      tile.position.lerpVectors(new THREE.Vector3(0, -2, 1 + i * .2), tile.position.clone(), d);
+      tile.rotation.y *= d;
+      tile.rotation.z = tile.rotation.z * d + (1 - d) * .12;
+    }
   });
 
   // words and colour switch by chapter; CSS handles the short transition

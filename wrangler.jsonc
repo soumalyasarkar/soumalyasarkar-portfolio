@@ -1,5 +1,5 @@
 {
-  "name": "soumalyasarkar-portfolio",
+  "name": "studio",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public" }

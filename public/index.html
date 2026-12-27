@@ -3,17 +3,200 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Soumalya Sarkar</title>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-<h1>Soumalya Sarkar</h1>
-<p>Portfolio in progress.</p>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; box-sizing:border-box; }
+  body { background:#ffc400; color:#fff; font-family:"Bricolage Grotesque",system-ui,sans-serif; transition:background-color .5s; }
+  #scroll { height:600vh; }
+  canvas, .text { position:fixed; inset:0; }
+  canvas { width:100%; height:100%; z-index:2; pointer-events:none; }
+  .text { z-index:3; display:flex; flex-direction:column; justify-content:center; padding:0 6vw; pointer-events:none;
+          opacity:0; visibility:hidden; transform:translateY(32px); transition:opacity .35s, transform .35s, visibility .35s; }
+  .text.on { opacity:1; visibility:visible; transform:none; }
+  .hero { color:#111; justify-content:flex-start; padding-top:9vh; }
+  h2 { font-size:clamp(3.5rem,12vw,11rem); line-height:.86; letter-spacing:-.05em; font-weight:800; }
+  p { margin-top:1.5rem; font-size:1.3rem; max-width:26ch; }
+  .end { overflow-y:auto; justify-content:safe center; padding-top:4vh; padding-bottom:4vh; }
+  .end h2 { font-size:clamp(3rem,8vw,6.5rem); }
+  form { pointer-events:auto; display:grid; grid-template-columns:1fr 1fr; gap:.7rem; width:min(34rem,100%); margin-top:1.5rem; flex-shrink:0; }
+  form textarea, form .cf-turnstile, form output { grid-column:1/-1; }
+  input, textarea, button { font:inherit; font-size:1rem; border:0; border-radius:14px; padding:.85rem 1rem; min-width:0; }
+  input, textarea { background:#fff; color:#111; resize:none; }
+  button { justify-self:start; background:#ffc400; color:#111; font-weight:800; border-radius:99px; padding:.85rem 1.6rem; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  @media (max-width:700px) { .text { justify-content:flex-start; padding-top:9vh; } }
+</style>
+<div id="scroll"></div>
+<div class="text hero"><h2>Soumalya<br>Sarkar</h2><p>Designer, developer, artist.</p></div>
+<div class="text"><h2>I design<br>this.</h2><p>Placeholder for your design work.</p></div>
+<div class="text"><h2>I build<br>this.</h2><p>Placeholder for your projects.</p></div>
+<div class="text"><h2>I draw<br>this.</h2><p>Placeholder for your artwork.</p></div>
+<div class="text end"><h2>Say hello.</h2>
 <form id="contact">
-  <p><label>Name <input name="name" required maxlength="100"></label></p>
-  <p><label>Email <input name="email" type="email" required maxlength="254"></label></p>
-  <p><label>Message <textarea name="message" required maxlength="5000"></textarea></label></p>
+  <input name="name" placeholder="Your name" aria-label="Name" required maxlength="100" autocomplete="name">
+  <input name="email" type="email" placeholder="Email" aria-label="Email" required maxlength="254" autocomplete="email">
+  <textarea name="message" placeholder="Message" aria-label="Message" required maxlength="5000" rows="4"></textarea>
   <div class="cf-turnstile" data-sitekey="0x4AAAAAAHBoCuQwYvYA1PQG"></div>
-  <p><button>Send</button></p>
-  <p id="status" role="status"></p>
-</form>
+  <button>Send message</button>
+  <output id="status"></output>
+</form></div>
+<canvas aria-hidden="true"></canvas>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.mjs"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import Lenis from "lenis";
+
+const COUNT = 18;
+const BACKGROUNDS = ["#ffc400", "#2442ff", "#ff4b2b", "#8b3dff", "#2442ff"];
+const PALETTE = [["#2442ff","#fff4d6"], ["#ff4b2b","#111111"], ["#fff4d6","#2442ff"], ["#8b3dff","#ffc400"], ["#111111","#00e08f"], ["#00b37a","#ffffff"]];
+
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const lenis = still ? null : new Lenis({ lerp: .09 });
+const clamp = (v) => Math.min(Math.max(v, 0), 1);
+const ease = (v) => v * v * (3 - 2 * v);
+const span = (v, a, b) => ease(clamp((v - a) / (b - a)));
+const wrap = (v) => ((v % 13.5) + 13.5) % 13.5 - 6.75;
+// The whole page is one number, p, from 1.1 (top) to 5.7 (bottom)
+const position = () => scrollY / Math.max(document.documentElement.scrollHeight - innerHeight, 1) * 4.6 + 1.1;
+
+const canvas = document.querySelector("canvas");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const camera = new THREE.PerspectiveCamera(35, 1, .1, 100);
+camera.position.z = 14;
+const sun = new THREE.DirectionalLight("#ffffff", 1.2);
+sun.position.set(4, 6, 8);
+scene.add(sun);
+
+// Card faces. Replace with real work later.
+function art(kind, bg, fg) {
+  const c = document.createElement("canvas");
+  c.width = 340; c.height = 440;
+  const g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, 340, 440);
+  g.fillStyle = g.strokeStyle = fg;
+  if (kind === 0) { g.beginPath(); g.arc(170, 170, 115, 0, 7); g.fill(); g.font = "800 84px system-ui"; g.fillText("Aa", 28, 400); }
+  if (kind === 1) { g.fillRect(28, 28, 284, 36); g.fillRect(28, 84, 284, 170); for (let i = 0; i < 3; i++) g.fillRect(28 + i * 98, 276, 88, 120); }
+  if (kind === 2) for (let i = 0; i < 13; i++) g.fillRect(28 + (i % 4) * 22, 34 + i * 30, 80 + (i * 73) % 150, 12);
+  if (kind === 3) { g.lineWidth = 14; for (let r = 30; r < 260; r += 34) { g.beginPath(); g.arc(340, 440, r, 0, 7); g.stroke(); } g.fillRect(28, 28, 110, 110); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+const body = new RoundedBoxGeometry(1.7, 2.2, .16, 4, .07);
+const face = new THREE.PlaneGeometry(1.56, 2.04);
+function makeCard(bodyMaterial, faceMaterial) {
+  const card = new THREE.Mesh(body, bodyMaterial);
+  for (const side of [1, -1]) {
+    const front = new THREE.Mesh(face, faceMaterial);
+    front.position.z = .085 * side;
+    if (side < 0) front.rotation.y = Math.PI;
+    card.add(front);
+  }
+  scene.add(card);
+  return card;
+}
+const cards = Array.from({ length: COUNT }, (_, i) => {
+  const [bg, fg] = PALETTE[i % 6];
+  return makeCard(
+    new THREE.MeshPhysicalMaterial({ color: bg, metalness: .4, roughness: .2, clearcoat: 1 }),
+    new THREE.MeshPhysicalMaterial({ map: art(i % 4, bg, fg), roughness: .35, clearcoat: 1, envMapIntensity: .35 }));
+});
+
+// Ending card: poster on the front, flat cobalt behind
+const ending = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false }));
+const poster = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: art(0, "#fff4d6", "#ff4b2b"), toneMapped: false }));
+poster.position.z = .09;
+ending.add(poster);
+scene.add(ending);
+
+// Two layouts. Both turn the same way: anticlockwise seen from above.
+function orbit(i, spin, narrow) {
+  const a = i / COUNT * Math.PI * 2 + spin;
+  return { x: Math.sin(a) * (narrow ? 3.4 : 7.2), y: -2.75 - Math.cos(a) * .2, z: Math.cos(a) * 3.6 - 1.5,
+           yaw: Math.sin(a) * .65, roll: Math.sin(a) * .08 };
+}
+function spiral(i, spin, narrow, p) {
+  const h = i * .8 + spin;
+  return { x: (narrow ? 0 : 3.7) + Math.sin(h) * 2.7, y: wrap(i * .75 + (Math.max(p, 2.3) - 3.5) * 2.2), z: Math.cos(h) * 2.7 - 1,
+           yaw: Math.sin(h) * .65, roll: -.08 };
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+const texts = [...document.querySelectorAll(".text")];
+let shown = null, last = null, shape = position() < 1.7 ? 0 : 1;
+let intro = still || shape ? 1e6 : 0; // no dealing if the page opens further down
+
+function frame(time) {
+  lenis?.raf(time);
+  const dt = Math.min(time - (last ?? time), 33);
+  last = time;
+  intro += dt;
+  const p = position();
+  const narrow = innerWidth < 700;
+  const spin = (still ? 0 : time * .00016) + p * 1.4;
+
+  // orbit <-> spiral plays by itself, so it never stops half-way
+  shape = clamp(shape + (p < 1.7 ? -dt : dt) / 900);
+  const m = ease(shape);
+  const away = span(p, 4.5, 5);
+
+  cards.forEach((card, i) => {
+    const a = orbit(i, spin, narrow), b = spiral(i, spin, narrow, p);
+    const mix = (key) => a[key] + (b[key] - a[key]) * m;
+    card.position.set(mix("x") * (1 + away * 2), mix("y") * (1 + away * 2), mix("z"));
+    card.rotation.set(0, mix("yaw"), mix("roll"));
+    card.scale.setScalar(narrow ? .5 : .7);
+    card.visible = away < 1;
+    // opening: one stack deals out into the two rows
+    const d = ease(clamp((intro - 700 - i * 70) / 1500));
+    if (d < 1) {
+      card.position.lerpVectors(new THREE.Vector3(0, -2.2, i * .14), card.position.clone(), d);
+      card.rotation.y *= d;
+    }
+  });
+
+  // ending: fly to the centre, flip, grow into the last page
+  const arrive = span(p, 4.55, 5.05), grow = span(p, 5.05, 5.5);
+  const viewHeight = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
+  const cover = Math.max(viewHeight * camera.aspect / 1.7, viewHeight / 2.2) * 1.15;
+  const size = Math.min(1.3, viewHeight * camera.aspect / 2.4);
+  ending.visible = arrive > 0;
+  ending.position.set((1 - arrive) * 9, (1 - arrive) * -1.5, camera.position.z - 6);
+  ending.rotation.set(0, grow * Math.PI, (1 - arrive) * .5);
+  ending.scale.setScalar(size + (cover - size) * grow * grow);
+
+  const chapter = p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.85 ? 3 : p < 5.47 ? -1 : 4;
+  if (chapter !== shown) {
+    shown = chapter;
+    document.body.style.backgroundColor = BACKGROUNDS[chapter < 0 ? 3 : chapter];
+    texts.forEach((el, i) => el.classList.toggle("on", i === chapter));
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
 <script>
   const form = document.getElementById("contact");
   const status = document.getElementById("status");
@@ -21,15 +204,18 @@
     event.preventDefault();
     const data = Object.fromEntries(new FormData(form));
     data.token = data["cf-turnstile-response"];
+    const button = form.querySelector("button");
+    button.disabled = true;
     status.textContent = "Sending…";
     try {
       const response = await fetch("/api/contact", { method: "POST", body: JSON.stringify(data) });
       const result = await response.json();
-      status.textContent = result.ok ? "Message sent." : `${response.status}: ${result.error}`;
+      status.textContent = result.ok ? "Message sent. Thank you." : result.error;
       if (result.ok) form.reset();
     } catch {
-      status.textContent = "Request failed.";
+      status.textContent = "Could not send. Please try again.";
     }
+    button.disabled = false;
     window.turnstile?.reset();
   });
 </script>

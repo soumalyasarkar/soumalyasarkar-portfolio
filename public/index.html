@@ -197,13 +197,13 @@ function frame(time) {
     // card i always sits right behind card i - 1
     const a = turn + pulled - Math.min(i * STEP * (1 + m), pulled * (1 + m));
     const rx = mix(narrow ? 3.4 : 7.2, narrow ? 2.2 : 3.1, m);
-    const rz = mix(narrow ? 3.6 : 5, 3, m);
-    const ringY = narrow ? -2.75 - Math.cos(a) * .4 : -.7 - Math.cos(a) * 2.3 + Math.sin(a) * 1.9;
+    const rz = mix(narrow ? 3.6 : 2.6, 3, m);
+    const ringY = narrow ? -2.75 - Math.cos(a) * .4 : -1.5 + Math.sin(2 * a) * 1.75; // the hero is a figure eight
     const spiralY = ((COUNT - 1) / 2 - i) * .235 + slide;
     card.position.set(
-      mix(narrow ? 0 : 1.8, narrow ? 0 : 3.7, m) + Math.sin(a) * mix(narrow ? rx : 6.2, rx, m),
+      mix(narrow ? 0 : 1.2, narrow ? 0 : 3.7, m) + Math.sin(a) * mix(narrow ? rx : 7, rx, m),
       mix(ringY, spiralY, m) + leave,
-      mix(-2, -1, m) + Math.cos(a) * rz);
+      mix(-1.5, -1, m) + Math.cos(a) * rz);
     card.position.z -= clamp(i * STEP - pulled) * i * .012;
     card.rotation.set(0, Math.sin(a) * .65, mix(Math.sin(a + 1) * .3, -.08, m));
     card.scale.setScalar(narrow ? .36 : mix(.66, .55, m));

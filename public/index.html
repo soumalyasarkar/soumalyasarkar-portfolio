@@ -124,14 +124,14 @@ ending.add(poster);
 scene.add(ending);
 
 // Two layouts. Both turn the same way: anticlockwise seen from above.
-function orbit(i, spin, narrow) {
-  const a = i / COUNT * Math.PI * 2 + spin;
+const STEP = Math.PI * 2 / COUNT;
+function orbit(a, narrow) {
   return { x: Math.sin(a) * (narrow ? 3.4 : 7.2), y: -2.75 - Math.cos(a) * .2, z: Math.cos(a) * 3.6 - 1.5,
            yaw: Math.sin(a) * .65, roll: Math.sin(a) * .08 };
 }
 function spiral(i, spin, narrow, p) {
-  const h = i * .8 + spin;
-  return { x: (narrow ? 0 : 3.7) + Math.sin(h) * 2.7, y: wrap(i * .75 + (Math.max(p, 2.3) - 3.5) * 2.2), z: Math.cos(h) * 2.7 - 1,
+  const h = spin - i * .8;
+  return { x: (narrow ? 0 : 3.7) + Math.sin(h) * 2.7, y: wrap((Math.max(p, 2.3) - 3.5) * 2.2 - i * .75), z: Math.cos(h) * 2.7 - 1,
            yaw: Math.sin(h) * .65, roll: -.08 };
 }
 
@@ -157,23 +157,26 @@ function frame(time) {
   const spin = (still ? 0 : time * .00016) + p * 1.4;
 
   // orbit <-> spiral plays by itself, so it never stops half-way
-  shape = clamp(shape + (p < 1.7 ? -dt : dt) / 900);
+  shape = clamp(shape + (p < 1.7 ? -dt : dt) / 1600);
   const m = ease(shape);
   const away = span(p, 4.5, 5);
 
+  // opening: the leader sets off and the others peel off the stack behind it
+  const travelled = ease(clamp((intro - 700) / 3000)) * Math.PI * 2;
+
   cards.forEach((card, i) => {
-    const a = orbit(i, spin, narrow), b = spiral(i, spin, narrow, p);
-    const mix = (key) => a[key] + (b[key] - a[key]) * m;
-    card.position.set(mix("x") * (1 + away * 2), mix("y") * (1 + away * 2), mix("z"));
+    const a = orbit(spin + Math.max(travelled - i * STEP, 0), narrow);
+    const b = spiral(i, spin, narrow, p);
+    // change of shape passes down the line, leader first
+    const own = ease(clamp(m * 2.2 - i / (COUNT - 1) * 1.2));
+    const mix = (key) => a[key] + (b[key] - a[key]) * own;
+    // leaving: same order, all in one direction
+    const leave = span(p, 4.3 + i * .025, 4.6 + i * .025);
+    card.position.set(mix("x"), mix("y") + leave * 16, mix("z"));
+    card.position.z -= clamp(i * STEP - travelled) * i * .03;
     card.rotation.set(0, mix("yaw"), mix("roll"));
     card.scale.setScalar(narrow ? .5 : .7);
-    card.visible = away < 1;
-    // opening: one stack deals out into the two rows
-    const d = ease(clamp((intro - 700 - i * 70) / 1500));
-    if (d < 1) {
-      card.position.lerpVectors(new THREE.Vector3(0, -2.2, i * .14), card.position.clone(), d);
-      card.rotation.y *= d;
-    }
+    card.visible = leave < 1;
   });
 
   // ending: fly to the centre, flip, grow into the last page

@@ -64,7 +64,6 @@ const lenis = still ? null : new Lenis({ lerp: .09 });
 const clamp = (v) => Math.min(Math.max(v, 0), 1);
 const ease = (v) => v * v * (3 - 2 * v);
 const span = (v, a, b) => ease(clamp((v - a) / (b - a)));
-const wrap = (v) => ((v % 13.5) + 13.5) % 13.5 - 6.75;
 // The whole page is one number, p, from 1.1 (top) to 5.7 (bottom)
 const position = () => scrollY / Math.max(document.documentElement.scrollHeight - innerHeight, 1) * 4.6 + 1.1;
 
@@ -127,18 +126,19 @@ scene.add(ending);
 const STEP = Math.PI * 2 / COUNT;
 const GATE = Math.PI / 2; // the one point where the chain leaves the oval
 // One track. q <= 0 is the oval before the gate, q > 0 is the spiral after it.
-function track(q, narrow, climbing) {
+function track(q, narrow, turnBy, sink) {
   if (q <= 0) {
     const a = GATE + q * STEP;
     return { x: Math.sin(a) * (narrow ? 3.4 : 7.2), y: -2.75 - Math.cos(a) * .2, z: Math.cos(a) * 3.6 - 1.5,
              yaw: Math.sin(a) * .65, roll: Math.sin(a) * .08 };
   }
-  const h = GATE + q * .8;
   const join = ease(clamp(q / 3));
+  const h = GATE + q * .8 + turnBy * join;
   const cx = narrow ? 0 : 3.7;
   const radius = (narrow ? 3.4 : 3.5) + (2.7 - (narrow ? 3.4 : 3.5)) * join;
-  const y = -2.75 + q * .75;
-  return { x: cx * join + Math.sin(h) * (radius + (narrow ? 0 : 3.7 * (1 - join))), y: climbing ? wrap(y) : y,
+  // no wrapping: a card can never jump from one end to the other
+  const y = -2.75 + q * .75 - sink * join;
+  return { x: cx * join + Math.sin(h) * (radius + (narrow ? 0 : 3.7 * (1 - join))), y,
            z: Math.cos(h) * radius - 1.3, yaw: Math.sin(h) * .65, roll: .08 - .16 * join };
 }
 
@@ -151,7 +151,7 @@ addEventListener("resize", resize);
 resize();
 
 const texts = [...document.querySelectorAll(".text")];
-let shown = null, last = null, shape = position() < 1.75 ? 0 : 1, climb = 0, phase = 0;
+let shown = null, last = null, shape = position() < 1.75 ? 0 : 1, phase = 0;
 let intro = still || shape ? 1e6 : 0; // no dealing if the page opens further down
 
 function frame(time) {
@@ -165,19 +165,19 @@ function frame(time) {
   // the chain runs through the gate by itself, and runs back when you scroll up
   const down = p >= 1.75;
   shape = clamp(shape + (down ? dt : -dt) / 2600);
-  if (!down) climb *= .85;
-  else if (shape === 1 && !still) climb += dt * .0004;
   if (shape === 0 && !still) phase += dt * .00016;
   const head = ease(shape) * COUNT;                      // cards that have passed the gate
-  const flow = Math.max(p - 2.3, 0) * 3 + climb;         // then the whole chain keeps moving
+  // scrolling turns the spiral and slides it down; both are smooth in both directions
+  const turnBy = Math.max(p - 2.3, 0) * 2 + (still ? 0 : time * .00016);
+  const sink = clamp((p - 2.3) / 2) * 5.2;
   const travelled = ease(clamp((intro - 700) / 3000)) * Math.PI * 2;
 
   cards.forEach((card, i) => {
     // places this card still has to go before reaching the gate
     const turn = shape === 0 ? phase + Math.max(travelled - i * STEP, 0) : phase + Math.PI * 2 - i * STEP;
     const wait = ((((GATE - turn) / STEP) % COUNT) + COUNT) % COUNT;
-    const q = head - wait + flow;
-    const at = track(q, narrow, shape === 1);
+    const q = head - wait;
+    const at = track(q, narrow, turnBy, sink);
     const leave = span(p, 4.3 + i * .025, 4.6 + i * .025);
     card.position.set(at.x, at.y + leave * 16, at.z);
     card.position.z -= clamp(i * STEP - travelled) * i * .03;

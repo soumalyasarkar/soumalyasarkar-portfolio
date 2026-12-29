@@ -230,6 +230,15 @@ function react(card, i, dt) {
   card.rotation.z += d.wave * (i > hover ? -.12 : .12);
   card.scale.multiplyScalar(1 + d.lift * .35);
 }
+// is the cursor inside the card's outline as it was before it turned or moved?
+function over(card, margin) {
+  const rest = card.userData.rest;
+  if (!rest || !card.visible) return false;
+  const c = rest.at.clone().project(camera);
+  const half = camera.position.distanceTo(rest.at) * Math.tan(THREE.MathUtils.degToRad(17.5));
+  return Math.abs(pointer.x - c.x) < .85 * rest.size * margin / (half * camera.aspect) &&
+         Math.abs(pointer.y - c.y) < 1.1 * rest.size * margin / half;
+}
 function frame(time) {
   lenis?.raf(time);
   const dt = Math.min(time - (last ?? time), 33);
@@ -251,11 +260,16 @@ function frame(time) {
   const leave = span(p, 4.65, 5.15) * 16;
   if (p < 4.55 && chosen !== null) { const c = cards[chosen]; c.material = skins[chosen]; c.children.forEach((f) => f.visible = true); chosen = null; }
 
+  // hold on to the current card until the cursor really leaves its outline
   let found = -1;
   if (p < 4.4 && pointer.x <= 1) {
-    ray.setFromCamera(pointer, camera);
-    const hit = ray.intersectObjects(cards.filter((c) => c.visible), false)[0];
-    if (hit) found = cards.indexOf(hit.object);
+    if (hover >= 0 && over(cards[hover], 1.1)) found = hover;
+    else {
+      ray.setFromCamera(pointer, camera);
+      const hit = ray.intersectObjects(cards.filter((c) => c.visible), false)[0];
+      const next = hit ? cards.indexOf(hit.object) : -1;
+      if (next >= 0 && over(cards[next], 1)) found = next;
+    }
   }
   if (found !== hover) {
     hover = found;
@@ -281,6 +295,7 @@ function frame(time) {
     card.rotation.set(0, Math.sin(r) * .45, mix(Math.sin(r + 1) * .12, -.08, m));
     card.scale.setScalar(narrow ? .42 : .72);
     card.visible = leave < 15.9;
+    card.userData.rest = { at: card.position.clone(), size: card.scale.x };
     react(card, i, dt);
   });
 

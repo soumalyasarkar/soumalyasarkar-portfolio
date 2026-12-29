@@ -218,11 +218,11 @@ document.documentElement.addEventListener("pointerleave", () => pointer.set(9, 9
 function react(card, i, dt) {
   const d = card.userData;
   d.lift = (d.lift || 0) + ((i === hover) - (d.lift || 0)) * .12;
-  d.roll = Math.max((d.roll || 0) - dt / 900, 0);
+  d.roll = clamp((d.roll || 0) + (i === hover ? dt : -dt) / 600);
   const gap = hover < 0 ? 99 : Math.min(Math.abs(i - hover), COUNT - Math.abs(i - hover));
   d.wave = (d.wave || 0) + ((gap === 1 ? 1 : gap === 2 ? .45 : 0) - (d.wave || 0)) * .1;
   if (still) return;
-  const spin = d.roll ? ease(1 - d.roll) * Math.PI * 2 : 0;
+  const spin = ease(d.roll) * Math.PI;
   card.position.z += d.lift * 1.5 + d.wave * .4;
   card.position.y += d.lift * .2 + d.wave * .18;
   card.rotation.y = card.rotation.y * (1 - d.lift) + spin + d.lift * pointer.x * .25;
@@ -259,7 +259,6 @@ function frame(time) {
   }
   if (found !== hover) {
     hover = found;
-    if (hover >= 0 && !cards[hover].userData.roll) cards[hover].userData.roll = 1;
     dot.classList.toggle("big-dot", hover >= 0);
   }
 

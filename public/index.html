@@ -51,8 +51,16 @@
   @media (max-width:700px) { nav div, .badge, .dot { display:none; } }
   @media (hover:none) { .dot { display:none; } }
   @media (prefers-reduced-motion:reduce) { .load, .dot { display:none; } .band div, .badge { animation:none; } .ln span { transition:none; } }
+  .vignette, .grain, .reel { position:fixed; pointer-events:none; }
+  .vignette { inset:0; z-index:2; background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.28)); }
+  .grain { inset:-100px; z-index:8; opacity:.09; animation:grain .6s steps(5) infinite; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  @keyframes grain { 0% { transform:translate(0,0); } 25% { transform:translate(-40px,30px); } 50% { transform:translate(35px,-20px); } 75% { transform:translate(-20px,-40px); } }
+  .reel { left:0; right:0; height:11vh; background:#111; z-index:6; transition:transform 1.4s cubic-bezier(.76,0,.24,1) .9s; }
+  .reel.top { top:0; } .reel.bottom { bottom:0; }
+  .load.done ~ .reel.top { transform:translateY(-101%); } .load.done ~ .reel.bottom { transform:translateY(101%); }
+  @media (prefers-reduced-motion:reduce) { .grain { animation:none; } .reel { display:none; } }
 </style>
-<div class="load" aria-hidden="true">0</div><div class="bar"></div><div class="dot" aria-hidden="true"></div>
+<div class="load" aria-hidden="true">0</div><div class="bar"></div><div class="vignette"></div><div class="grain"></div><div class="reel top"></div><div class="reel bottom"></div><div class="dot" aria-hidden="true"></div>
 <nav><strong>SS®</strong><div><button data-p="2.3">Design</button><button data-p="3.35">Code</button><button data-p="4.3">Art</button></div><button class="cta" data-p="5.7">Say hello ↗</button></nav>
 <div class="big" aria-hidden="true">WORK</div><svg class="badge" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="64" fill="#111"/><path id="c" d="M65 17a48 48 0 1 1-.1 0" fill="none"/><text fill="#fff" font-weight="800" font-size="12" letter-spacing="3"><textPath href="#c">SCROLL TO EXPLORE • SCROLL •</textPath></text><text x="65" y="78" text-anchor="middle" fill="#ffc400" font-size="36">↓</text></svg><div class="band" aria-hidden="true"><div></div></div>
 <div id="scroll"></div>
@@ -84,7 +92,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import Lenis from "lenis";
 
-const COUNT = 44, STEP = Math.PI * 2 / COUNT;
+const COUNT = 28, STEP = Math.PI * 2 / COUNT;
 const BACKGROUNDS = ["#ffc400", "#2442ff", "#ff4b2b", "#8b3dff", "#2442ff"];
 const PALETTE = [["#2442ff","#fff4d6"], ["#ff4b2b","#111111"], ["#fff4d6","#2442ff"], ["#8b3dff","#ffc400"], ["#111111","#00e08f"], ["#00b37a","#ffffff"]];
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -186,6 +194,20 @@ addEventListener("pointermove", (e) => {
   const box = cta.getBoundingClientRect(), dx = e.clientX - box.x - box.width / 2, dy = e.clientY - box.y - box.height / 2;
   cta.style.transform = Math.hypot(dx, dy) < 110 ? `translate(${dx * .25}px, ${dy * .25}px)` : "";
 });
+let speed = 0, lastScroll = scrollY;
+// the camera: pull back at the start, drift, lean into fast scrolling
+function film(time, p, rest) {
+  speed += (Math.max(-60, Math.min(60, scrollY - lastScroll)) / 60 - speed) * .05;
+  lastScroll = scrollY;
+  const k = still ? 0 : rest;
+  const opening = 1 - ease(clamp((intro + 600) / 4200));
+  camera.position.set(
+    (Math.sin(time * .00023) * .7 + Math.sin(p * 1.7) * .9) * k,
+    (Math.sin(time * .00031) * .3 + opening * -1.6) * k,
+    14 - (opening * 5.5 + Math.abs(speed) * 1.6) * k);
+  camera.lookAt(0, -opening * 1.4 * k, -1);
+  camera.rotateZ((speed * .07 + opening * -.09) * k);
+}
 function frame(time) {
   lenis?.raf(time);
   const dt = Math.min(time - (last ?? time), 33);
@@ -214,16 +236,18 @@ function frame(time) {
     const rx = mix(narrow ? 3.4 : 7.2, narrow ? 2.2 : 3.1, m);
     const rz = mix(narrow ? 3.6 : 2.6, 3, m);
     const ringY = narrow ? -2.75 - Math.cos(a) * .4 : -1.5 + Math.sin(2 * r) * 1.75; // the hero is a figure eight
-    const spiralY = (COUNT / 2 - u) * .31;
+    const spiralY = (COUNT / 2 - u) * .49;
     card.position.set(
       mix(narrow ? 0 : 1.2, narrow ? 0 : 3.7, m) + Math.sin(r) * mix(narrow ? rx : 7, rx, m),
       mix(ringY, spiralY, m) + leave,
       mix(-1.5, -1, m) + Math.cos(r) * rz);
     card.position.z -= clamp(u * STEP - pulled) * u * .012;
     card.rotation.set(0, Math.sin(r) * .45, mix(Math.sin(r + 1) * .12, -.08, m));
-    card.scale.setScalar(narrow ? .3 : mix(.46, .49, m));
+    card.scale.setScalar(narrow ? .42 : .72);
     card.visible = leave < 15.9;
   });
+
+  film(time, p, 1 - span(p, 4.4, 4.9));
 
   // ending: the card nearest the front leaves the spiral, flips and becomes the page
   if (p >= 4.55) {
@@ -239,7 +263,7 @@ function frame(time) {
     const cover = Math.max(viewHeight * camera.aspect / 1.7, viewHeight / 2.2) * 1.15;
     const size = Math.min(1.3, viewHeight * camera.aspect / 2.4);
     c.visible = true;
-    c.position.lerpVectors(start.from, new THREE.Vector3(0, 0, camera.position.z - 6), arrive);
+    c.position.lerpVectors(start.from, new THREE.Vector3(0, 0, 8), arrive);
     c.rotation.set(0, start.yaw * (1 - arrive) + grow * Math.PI, start.roll * (1 - arrive));
     c.scale.setScalar(mix(mix(start.size, size, arrive), cover, grow * grow));
     // swap to flat cobalt while the card is edge-on, so the change is unseen

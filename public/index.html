@@ -139,11 +139,9 @@ const cards = Array.from({ length: COUNT }, (_, i) => {
   return card;
 });
 
-const ending = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false }));
-const poster = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: art(0, "#fff4d6", "#ff4b2b"), toneMapped: false }));
-poster.position.z = .09;
-ending.add(poster);
-scene.add(ending);
+const flat = new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false, fog: false });
+const skins = cards.map((card) => card.material);
+let chosen = null, flow = 0;
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -190,34 +188,53 @@ function frame(time) {
   const m = ease(shape);
   const turn = (still ? 0 : time * .00016) + p * 1.4; // anticlockwise, scroll adds to it
   const pulled = ease(clamp((intro - 700) / 3000)) * STEP * (COUNT - 1);
-  const slide = Math.min(Math.max(p - 3.4, -1.1), 1.1) * 1.3;
-  const leave = span(p, 4.4, 5) * 16; // the whole chain leaves together
+  // cards stream along the spiral; it only starts once the spiral is formed
+  flow += ((shape === 1 ? Math.max(p - 2.3, 0) * 14 : 0) - flow) * .1;
+  const leave = span(p, 4.65, 5.15) * 16;
+  if (p < 4.55 && chosen !== null) { const c = cards[chosen]; c.material = skins[chosen]; c.children.forEach((f) => f.visible = true); chosen = null; }
 
   cards.forEach((card, i) => {
+    if (i === chosen) return;
+    // u is this card's place in the line; it loops round, out of sight
+    const u = (((i - flow) % COUNT) + COUNT) % COUNT;
     // card i always sits right behind card i - 1
-    const a = turn + pulled - Math.min(i * STEP * (1 + m), pulled * (1 + m));
+    const a = turn + pulled - Math.min(u * STEP * (1 + m), pulled * (1 + m));
     const rx = mix(narrow ? 3.4 : 7.2, narrow ? 2.2 : 3.1, m);
     const rz = mix(narrow ? 3.6 : 2.6, 3, m);
     const ringY = narrow ? -2.75 - Math.cos(a) * .4 : -1.5 + Math.sin(2 * a) * 1.75; // the hero is a figure eight
-    const spiralY = ((COUNT - 1) / 2 - i) * .235 + slide;
+    const spiralY = (COUNT / 2 - u) * .31;
     card.position.set(
       mix(narrow ? 0 : 1.2, narrow ? 0 : 3.7, m) + Math.sin(a) * mix(narrow ? rx : 7, rx, m),
       mix(ringY, spiralY, m) + leave,
       mix(-1.5, -1, m) + Math.cos(a) * rz);
-    card.position.z -= clamp(i * STEP - pulled) * i * .012;
+    card.position.z -= clamp(u * STEP - pulled) * u * .012;
     card.rotation.set(0, Math.sin(a) * .65, mix(Math.sin(a + 1) * .3, -.08, m));
     card.scale.setScalar(narrow ? .36 : mix(.66, .55, m));
     card.visible = leave < 15.9;
   });
 
-  const arrive = span(p, 4.55, 5.05), grow = span(p, 5.05, 5.5);
-  const viewHeight = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
-  const cover = Math.max(viewHeight * camera.aspect / 1.7, viewHeight / 2.2) * 1.15;
-  const size = Math.min(1.3, viewHeight * camera.aspect / 2.4);
-  ending.visible = arrive > 0;
-  ending.position.set((1 - arrive) * 9, (1 - arrive) * -1.5, camera.position.z - 6);
-  ending.rotation.set(0, grow * Math.PI, (1 - arrive) * .5);
-  ending.scale.setScalar(size + (cover - size) * grow * grow);
+  // ending: the card nearest the front leaves the spiral, flips and becomes the page
+  if (p >= 4.55) {
+    if (chosen === null) {
+      const score = (c) => c.position.z - Math.abs(c.position.y) * 1.5;
+      chosen = cards.reduce((best, c, i) => score(c) > score(cards[best]) ? i : best, 0);
+      const c = cards[chosen];
+      c.userData = { from: c.position.clone(), yaw: c.rotation.y, roll: c.rotation.z, size: c.scale.x };
+    }
+    const c = cards[chosen], start = c.userData;
+    const arrive = span(p, 4.55, 5.05), grow = span(p, 5.05, 5.5);
+    const viewHeight = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
+    const cover = Math.max(viewHeight * camera.aspect / 1.7, viewHeight / 2.2) * 1.15;
+    const size = Math.min(1.3, viewHeight * camera.aspect / 2.4);
+    c.visible = true;
+    c.position.lerpVectors(start.from, new THREE.Vector3(0, 0, camera.position.z - 6), arrive);
+    c.rotation.set(0, start.yaw * (1 - arrive) + grow * Math.PI, start.roll * (1 - arrive));
+    c.scale.setScalar(mix(mix(start.size, size, arrive), cover, grow * grow));
+    // swap to flat cobalt while the card is edge-on, so the change is unseen
+    const turned = grow > .5;
+    c.material = turned ? flat : skins[chosen];
+    c.children.forEach((f) => f.visible = !turned);
+  }
 
   const chapter = p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.85 ? 3 : p < 5.47 ? -1 : 4;
   if (chapter !== shown) {

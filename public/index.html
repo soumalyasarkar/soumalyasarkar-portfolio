@@ -143,6 +143,17 @@ const flat = new THREE.MeshBasicMaterial({ color: "#2442ff", toneMapped: false, 
 const skins = cards.map((card) => card.material);
 let chosen = null, flow = 0;
 
+// The figure eight is faster in some places than others. This table spaces the cards evenly along it.
+const eight = (a) => new THREE.Vector3(Math.sin(a) * 7, Math.sin(2 * a) * 1.75, Math.cos(a) * 2.6);
+const lengths = [0];
+for (let k = 1; k <= 400; k++) lengths.push(lengths[k - 1] + eight(k / 400 * Math.PI * 2).distanceTo(eight((k - 1) / 400 * Math.PI * 2)));
+function evenly(a) {
+  const turns = a / (Math.PI * 2), want = (turns - Math.floor(turns)) * lengths[400];
+  let k = 1;
+  while (lengths[k] < want) k++;
+  return (Math.floor(turns) + (k - 1 + (want - lengths[k - 1]) / (lengths[k] - lengths[k - 1])) / 400) * Math.PI * 2;
+}
+
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
@@ -189,7 +200,7 @@ function frame(time) {
   const turn = (still ? 0 : time * .00016) + p * 1.4; // anticlockwise, scroll adds to it
   const pulled = ease(clamp((intro - 700) / 3000)) * STEP * (COUNT - 1);
   // cards stream along the spiral; it only starts once the spiral is formed
-  flow += ((shape === 1 ? Math.max(p - 2.3, 0) * 14 : 0) - flow) * .1;
+  flow += ((shape === 1 ? Math.max(p - 2.3, 0) * 6 : 0) - flow) * .1;
   const leave = span(p, 4.65, 5.15) * 16;
   if (p < 4.55 && chosen !== null) { const c = cards[chosen]; c.material = skins[chosen]; c.children.forEach((f) => f.visible = true); chosen = null; }
 
@@ -199,17 +210,18 @@ function frame(time) {
     const u = (((i - flow) % COUNT) + COUNT) % COUNT;
     // card i always sits right behind card i - 1
     const a = turn + pulled - Math.min(u * STEP * (1 + m), pulled * (1 + m));
+    const r = narrow ? a : mix(evenly(a), a, m); // even spacing in the hero
     const rx = mix(narrow ? 3.4 : 7.2, narrow ? 2.2 : 3.1, m);
     const rz = mix(narrow ? 3.6 : 2.6, 3, m);
-    const ringY = narrow ? -2.75 - Math.cos(a) * .4 : -1.5 + Math.sin(2 * a) * 1.75; // the hero is a figure eight
+    const ringY = narrow ? -2.75 - Math.cos(a) * .4 : -1.5 + Math.sin(2 * r) * 1.75; // the hero is a figure eight
     const spiralY = (COUNT / 2 - u) * .31;
     card.position.set(
-      mix(narrow ? 0 : 1.2, narrow ? 0 : 3.7, m) + Math.sin(a) * mix(narrow ? rx : 7, rx, m),
+      mix(narrow ? 0 : 1.2, narrow ? 0 : 3.7, m) + Math.sin(r) * mix(narrow ? rx : 7, rx, m),
       mix(ringY, spiralY, m) + leave,
-      mix(-1.5, -1, m) + Math.cos(a) * rz);
+      mix(-1.5, -1, m) + Math.cos(r) * rz);
     card.position.z -= clamp(u * STEP - pulled) * u * .012;
-    card.rotation.set(0, Math.sin(a) * .65, mix(Math.sin(a + 1) * .3, -.08, m));
-    card.scale.setScalar(narrow ? .36 : mix(.66, .55, m));
+    card.rotation.set(0, Math.sin(r) * .45, mix(Math.sin(r + 1) * .12, -.08, m));
+    card.scale.setScalar(narrow ? .3 : mix(.46, .49, m));
     card.visible = leave < 15.9;
   });
 

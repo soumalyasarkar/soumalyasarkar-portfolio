@@ -7,14 +7,7 @@ import { art } from "./card-art.js";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const lenis = still ? null : new Lenis({ lerp: .09 });
-// The 3D story pauses while the About section scrolls over it
-const about = document.querySelector("#about"), before = document.querySelector("#scroll");
-const pause = () => ({ from: before.offsetHeight - innerHeight, length: about.offsetHeight + innerHeight });
-const position = () => {
-  const { from, length } = pause();
-  const story = scrollY - Math.min(Math.max(scrollY - from, 0), length);
-  return story / Math.max(document.documentElement.scrollHeight - innerHeight - length, 1) * 4.6 + 1.1;
-};
+const position = () => scrollY / Math.max(document.documentElement.scrollHeight - innerHeight, 1) * 4.6 + 1.1;
 
 const canvas = document.querySelector("canvas");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -81,13 +74,8 @@ const counting = setInterval(() => {
   loader.textContent = count;
   if (count === 100) { clearInterval(counting); loader.classList.add("done"); }
 }, 40);
-document.querySelector("[data-about]").addEventListener("click", () => {
-  lenis ? lenis.scrollTo(about, { duration: 1.6 }) : about.scrollIntoView();
-});
 for (const link of document.querySelectorAll("[data-p]")) link.addEventListener("click", () => {
-  const { from, length } = pause();
-  let y = (link.dataset.p - 1.1) / 4.6 * (document.documentElement.scrollHeight - innerHeight - length);
-  if (y > from) y += length;
+  const y = (link.dataset.p - 1.1) / 4.6 * (document.documentElement.scrollHeight - innerHeight);
   lenis ? lenis.scrollTo(y, { duration: 1.6 }) : scrollTo(0, y);
 });
 addEventListener("pointermove", (e) => {

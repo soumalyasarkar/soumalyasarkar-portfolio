@@ -1,7 +1,8 @@
+{
 const clamp = (v) => Math.min(Math.max(v, 0), 1);
 const ease = (v) => v * v * (3 - 2 * v);
 const [shot, words, strip, credits] = document.querySelectorAll(".scene");
-const now = document.querySelector(".now"), footer = document.querySelector("footer");
+const now = document.querySelector(".now"), block = document.querySelector("#about");
 
 const text = document.querySelector("[data-words]");
 text.innerHTML = text.textContent.split(" ").map((w) => `<span>${w}</span>`).join(" ");
@@ -13,10 +14,10 @@ const film = document.querySelector(".film");
 const progress = (el) => clamp(-el.getBoundingClientRect().top / (el.offsetHeight - innerHeight));
 const small = [[36,22],[58,22],[64,30],[61,78],[39,78],[36,66]];
 const full = [[0,0],[70,0],[100,0],[100,100],[0,100],[0,60]];
-const colours = [[shot, "#ffc400"], [words, "#2442ff"], [strip, "#ff4b2b"], [now, "#fff4d6"], [credits, "#111111"], [footer, "#00b37a"]];
+const colours = [[shot, "#ffc400"], [words, "#2442ff"], [strip, "#ff4b2b"], [now, "#fff4d6"], [credits, "#111111"]];
 const dark = ["#2442ff", "#111111", "#ff4b2b"];
 
-function frame() {
+const frame = () => {
   const s = progress(shot), grow = ease(clamp(s / .6));
   const style = shot.style;
   style.setProperty("--clip", `polygon(${small.map(([x, y], i) => `${x + (full[i][0] - x) * grow}% ${y + (full[i][1] - y) * grow}%`)})`);
@@ -33,8 +34,11 @@ function frame() {
 
   let colour = colours[0][1];
   for (const [el, value] of colours) if (el.getBoundingClientRect().top < innerHeight * .5) colour = value;
-  document.body.style.backgroundColor = colour;
-  document.body.style.color = dark.includes(colour) ? "#fff" : "#111";
+  block.style.backgroundColor = colour;
+  block.style.color = dark.includes(colour) ? "#fff" : "#111";
+  const box = block.getBoundingClientRect();
+  document.body.classList.toggle("in-about", box.top < 60 && box.bottom > 60);
   requestAnimationFrame(frame);
-}
+};
 frame();
+}

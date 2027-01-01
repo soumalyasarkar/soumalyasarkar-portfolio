@@ -7,7 +7,10 @@ import { art } from "./card-art.js";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const lenis = still ? null : new Lenis({ lerp: .09 });
-const position = () => scrollY / Math.max(document.documentElement.scrollHeight - innerHeight, 1) * 4.6 + 1.1;
+// q is the scroll. p is the story, which stands still while the About card is open.
+const STOP = 4.5, ABOUT = 4, RANGE = 4.6 + ABOUT;
+const scrolled = () => scrollY / Math.max(document.documentElement.scrollHeight - innerHeight, 1) * RANGE + 1.1;
+const position = () => { const q = scrolled(); return q < STOP ? q : Math.max(STOP, q - ABOUT); };
 
 const canvas = document.querySelector("canvas");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -75,7 +78,9 @@ const counting = setInterval(() => {
   if (count === 100) { clearInterval(counting); loader.classList.add("done"); }
 }, 40);
 for (const link of document.querySelectorAll("[data-p]")) link.addEventListener("click", () => {
-  const y = (link.dataset.p - 1.1) / 4.6 * (document.documentElement.scrollHeight - innerHeight);
+  const at = Number(link.dataset.p);
+  const q = link.dataset.p === "about" ? STOP + 1 : at > STOP ? at + ABOUT : at;
+  const y = (q - 1.1) / RANGE * (document.documentElement.scrollHeight - innerHeight);
   lenis ? lenis.scrollTo(y, { duration: 1.6 }) : scrollTo(0, y);
 });
 addEventListener("pointermove", (e) => {
@@ -129,19 +134,52 @@ function over(card, margin) {
   return Math.abs(pointer.x - c.x) < .85 * rest.size * margin / (half * camera.aspect) &&
          Math.abs(pointer.y - c.y) < 1.1 * rest.size * margin / half;
 }
+const aboutPage = document.querySelector(".about"), aboutInner = document.querySelector(".about-inner");
+const paper = new THREE.MeshBasicMaterial({ color: "#ffc400", toneMapped: false, fog: false });
+let aboutCard = null;
+// fly from the spiral to the centre, flip, and grow to fill the screen. Run backwards, it goes home.
+function open_(index, k, colour) {
+  const c = cards[index], start = c.userData;
+  const arrive = span(k, 0, .5), grow = span(k, .5, 1);
+  const viewHeight = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
+  const cover = Math.max(viewHeight * camera.aspect / 1.7, viewHeight / 2.2) * 1.15;
+  const size = Math.min(1.3, viewHeight * camera.aspect / 2.4);
+  c.visible = true;
+  c.position.lerpVectors(start.from, new THREE.Vector3(0, 0, 8), arrive);
+  c.rotation.set(0, start.yaw * (1 - arrive) + grow * Math.PI, start.roll * (1 - arrive));
+  c.scale.setScalar(mix(mix(start.size, size, arrive), cover, grow * grow));
+  const turned = grow > .5;
+  c.material = turned ? colour : skins[index];
+  c.children.forEach((f) => f.visible = !turned);
+}
+function pick() {
+  const score = (c) => c.position.z - Math.abs(c.position.y) * 1.5;
+  const index = cards.reduce((best, c, i) => score(c) > score(cards[best]) ? i : best, 0);
+  const c = cards[index];
+  c.userData = { from: c.position.clone(), yaw: c.rotation.y, roll: c.rotation.z, size: c.scale.x };
+  return index;
+}
+function release(index) {
+  const c = cards[index];
+  c.material = skins[index];
+  c.children.forEach((f) => f.visible = true);
+}
 function frame(time) {
   lenis?.raf(time);
   const dt = Math.min(time - (last ?? time), 33);
   last = time;
   intro += dt;
   const p = position();
+  const a = scrolled() - STOP; // where we are inside the About stretch
+  const openness = a <= 0 || a >= ABOUT ? 0 : clamp(Math.min(a, ABOUT - a) / .9);
+  if (openness === 0 && aboutCard !== null) { release(aboutCard); aboutCard = null; }
   const narrow = innerWidth < 700;
 
   // 0 = flat ring with two rows, 1 = the same ring stretched into a spiral
   shape = clamp(shape + (p < 1.75 ? -dt : dt) / 1800);
   const m = ease(shape);
   // the ring eases to a stop under the cursor, then picks up again
-  pace += ((hover < 0 ? 1 : 0) - pace) * .12;
+  pace += ((hover < 0 && aboutCard === null ? 1 : 0) - pace) * .12;
   if (!still) drift += dt * .00016 * pace;
   const turn = drift + p * 1.4; // anticlockwise, scroll adds to it
   const pulled = ease(clamp((intro - 700) / 3000)) * STEP * (COUNT - 1);
@@ -152,7 +190,7 @@ function frame(time) {
 
   // hold on to the current card until the cursor really leaves its outline
   let found = -1;
-  if (p < 4.4 && pointer.x <= 1) {
+  if (p < 4.4 && openness === 0 && pointer.x <= 1) {
     if (hover >= 0 && over(cards[hover], 1.1)) found = hover;
     else {
       ray.setFromCamera(pointer, camera);
@@ -167,7 +205,7 @@ function frame(time) {
   }
 
   cards.forEach((card, i) => {
-    if (i === chosen) return;
+    if (i === chosen || i === aboutCard) return;
     // u is this card's place in the line; it loops round, out of sight
     const u = (((i - flow) % COUNT) + COUNT) % COUNT;
     // card i always sits right behind card i - 1
@@ -191,41 +229,33 @@ function frame(time) {
 
   film(time, p, 1 - span(p, 4.4, 4.9));
 
-  // ending: the card nearest the front leaves the spiral, flips and becomes the page
+  if (openness > 0) {
+    if (aboutCard === null) aboutCard = pick();
+    open_(aboutCard, openness, paper);
+  }
+  // text taller than the screen slides up while you keep scrolling
+  const read = clamp((a - 1) / (ABOUT - 2));
+  aboutInner.style.marginTop = `${-read * Math.max(aboutInner.offsetHeight - innerHeight, 0)}px`;
+
+  // ending: the contact card comes out only after the About card is home
   if (p >= 4.55) {
-    if (chosen === null) {
-      const score = (c) => c.position.z - Math.abs(c.position.y) * 1.5;
-      chosen = cards.reduce((best, c, i) => score(c) > score(cards[best]) ? i : best, 0);
-      const c = cards[chosen];
-      c.userData = { from: c.position.clone(), yaw: c.rotation.y, roll: c.rotation.z, size: c.scale.x };
-    }
-    const c = cards[chosen], start = c.userData;
-    const arrive = span(p, 4.55, 5.05), grow = span(p, 5.05, 5.5);
-    const viewHeight = 2 * 6 * Math.tan(THREE.MathUtils.degToRad(17.5));
-    const cover = Math.max(viewHeight * camera.aspect / 1.7, viewHeight / 2.2) * 1.15;
-    const size = Math.min(1.3, viewHeight * camera.aspect / 2.4);
-    c.visible = true;
-    c.position.lerpVectors(start.from, new THREE.Vector3(0, 0, 8), arrive);
-    c.rotation.set(0, start.yaw * (1 - arrive) + grow * Math.PI, start.roll * (1 - arrive));
-    c.scale.setScalar(mix(mix(start.size, size, arrive), cover, grow * grow));
-    // swap to flat cobalt while the card is edge-on, so the change is unseen
-    const turned = grow > .5;
-    c.material = turned ? flat : skins[chosen];
-    c.children.forEach((f) => f.visible = !turned);
+    if (chosen === null) chosen = pick();
+    open_(chosen, span(p, 4.55, 5.5), flat);
   }
 
-  const chapter = p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.85 ? 3 : p < 5.47 ? -1 : 4;
+  const chapter = openness >= 1 ? -2 : openness > 0 ? -1 : p < 1.75 ? 0 : p < 2.85 ? 1 : p < 3.85 ? 2 : p < 4.85 ? 3 : p < 5.47 ? -1 : 4;
   if (chapter !== shown) {
     shown = chapter;
     const c = chapter < 0 ? 3 : chapter;
-    document.body.dataset.ch = c;
+    aboutPage.classList.toggle("on", chapter === -2);
+    document.body.dataset.ch = chapter === -2 ? "a" : c;
     scene.fog.color.set(BACKGROUNDS[c]);
     big.textContent = ["WORK", "DESIGN", "BUILD", "DRAW", ""][c];
     document.querySelector(".band div").textContent = TICKER[c].repeat(8);
-    document.body.style.backgroundColor = BACKGROUNDS[chapter < 0 ? 3 : chapter];
+    document.body.style.backgroundColor = chapter === -2 ? "#ffc400" : BACKGROUNDS[c];
     texts.forEach((el, i) => el.classList.toggle("on", i === chapter));
   }
-  bar.style.transform = `scaleX(${(p - 1.1) / 4.6})`;
+  bar.style.transform = `scaleX(${(scrolled() - 1.1) / RANGE})`;
   big.style.transform = `translateX(${still ? 0 : (3 - p) * 4}vw)`;
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
